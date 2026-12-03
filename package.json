@@ -1,7 +1,7 @@
 {
   "name": "tire-tool-order-manager",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "타이어 공구 주문관리 (모바일 우선 PWA)",
   "scripts": {

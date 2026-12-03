@@ -31,6 +31,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
+        cacheId: 'tire-tool-om-1.1.0',
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,

@@ -1,6 +1,6 @@
 import type { Order } from '../types';
 import { ORDERS_LAST_COL, ORDERS_SHEET_NAME } from './config';
-import { batchRead, ensureOrdersSheet, invalidateSheetMeta, isQuotaError, parseOrdersValues, patchOrders, readApplications, orderToRow } from './sheets';
+import { appendMissingOrderHeaders, batchRead, ensureOrdersSheet, invalidateSheetMeta, isQuotaError, parseOrdersValues, patchOrders, readApplications, orderToRow } from './sheets';
 import { phoneDigits } from '../excel';
 
 /** 마지막으로 시트와 맞춘 주문 id 목록 — 시트에서 사람이 행을 지웠는지 / 이 기기에서 새로 만든 건지 구분용 */
@@ -73,6 +73,7 @@ export async function pullMergePush(token: string, local: Order[]): Promise<Sync
   try {
     await ensureOrdersSheet(token);
     const [vals] = await batchRead(token, [`${ORDERS_SHEET_NAME}!A:${ORDERS_LAST_COL}`]);
+    await appendMissingOrderHeaders(token, vals[0] || []);
     remote = parseOrdersValues(vals);
   } catch (e) {
     if (!isQuotaError(e instanceof Error ? e.message : '')) invalidateSheetMeta();

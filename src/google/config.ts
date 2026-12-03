@@ -10,8 +10,9 @@ export const APPLICATIONS_SHEET_NAME = '신청목록';
 export const ORDERS_HEADERS = [
   'id', 'seq', 'submittedAt', 'name', 'qty', 'qtyRaw', 'phone', 'phoneRaw', 'address',
   'notes', 'flags', 'status', 'memo', 'tracking', 'smsSent', 'updatedAt', 'deletedAt',
+  'paid', 'paidAt', 'pickup',
 ] as const;
-export const ORDERS_LAST_COL = 'Q';
+export const ORDERS_LAST_COL = 'T';
 
 export const DEFAULT_CLIENT_ID = '489719252286-lol6b863pne0iahgbhf8j2lng6ovfiv1.apps.googleusercontent.com';
 export const DEFAULT_SHEET_ID = '1A1hKUv1xiFor4Sz8hOwetau_tvRjYmHM_eolsIt9xN4';

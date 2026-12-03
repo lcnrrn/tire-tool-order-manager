@@ -120,6 +120,7 @@ export async function importNaverXlsx(file: File, existing: Order[]): Promise<Im
       flags,
       status: flags.length ? '확인필요' : '접수',
       smsSent: {},
+      paid: false,
       updatedAt: Date.now(),
     });
   }
@@ -135,6 +136,8 @@ function rowsFor(orders: Order[]) {
     주소: o.address,
     응답일시: o.submittedAt,
     상태: o.status,
+    입금: o.paid ? '입금완료' : '미입금',
+    수령방식: o.pickup || '',
     메모: [...o.flags, ...o.notes, o.memo || ''].filter(Boolean).join(' / '),
     송장번호: o.tracking || '',
   }));
@@ -147,7 +150,7 @@ function stamp(): string {
 
 export function exportXlsx(orders: Order[]): void {
   const ws = XLSX.utils.json_to_sheet(rowsFor(orders));
-  ws['!cols'] = [{ wch: 5 }, { wch: 8 }, { wch: 8 }, { wch: 14 }, { wch: 50 }, { wch: 19 }, { wch: 8 }, { wch: 30 }, { wch: 16 }];
+  ws['!cols'] = [{ wch: 5 }, { wch: 8 }, { wch: 8 }, { wch: 14 }, { wch: 50 }, { wch: 19 }, { wch: 8 }, { wch: 8 }, { wch: 10 }, { wch: 30 }, { wch: 16 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '타이어 공구');
   XLSX.writeFile(wb, `타이어공구-${stamp()}.xlsx`);

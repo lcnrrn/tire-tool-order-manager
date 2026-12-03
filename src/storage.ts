@@ -1,4 +1,4 @@
-import { STATUSES, type Order, type Status } from './types';
+import { PICKUPS, STATUSES, type Order, type Pickup, type Status } from './types';
 
 const LS_ORDERS = 'tire-tool-om-orders-v2';
 
@@ -8,6 +8,12 @@ export function newId(): string {
 
 const uniq = (a: unknown): string[] =>
   Array.isArray(a) ? [...new Set(a.map((x) => String(x).trim()).filter(Boolean))] : [];
+
+function parsePaid(v: unknown): boolean {
+  if (v === true || v === 1) return true;
+  const s = String(v ?? '').trim().toLowerCase();
+  return s === '1' || s === 'true' || s === 'yes' || s === 'y' || s === '입금완료' || s === '입금';
+}
 
 export function normalizeOrder(raw: Partial<Order> & Record<string, unknown>): Order {
   const status = STATUSES.includes(raw.status as Status) ? (raw.status as Status) : '접수';
@@ -27,6 +33,9 @@ export function normalizeOrder(raw: Partial<Order> & Record<string, unknown>): O
     memo: raw.memo ? String(raw.memo) : undefined,
     tracking: raw.tracking ? String(raw.tracking) : undefined,
     smsSent: raw.smsSent && typeof raw.smsSent === 'object' ? { ...(raw.smsSent as Order['smsSent']) } : {},
+    paid: parsePaid(raw.paid),
+    paidAt: raw.paidAt ? String(raw.paidAt) : undefined,
+    pickup: PICKUPS.includes(raw.pickup as Pickup) ? (raw.pickup as Pickup) : undefined,
     updatedAt: Number(raw.updatedAt) || 0,
     deletedAt: Number(raw.deletedAt) || undefined,
   };

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent,
 import {
   ArrowDownUp, Cloud, CloudOff, RefreshCw, Link2, Check, Copy, Download, FileSpreadsheet, MessageSquare, Pencil, Phone, Plus, Search, Settings, Trash2, Truck, Upload, X, AlertTriangle,
 } from 'lucide-react';
-import { STATUSES, type Order, type SmsKind, type Status } from './types';
+import { PICKUPS, STATUSES, type Order, type Pickup, type SmsKind, type Status } from './types';
 import { loadOrders, saveOrders, newId, normalizeOrder, live } from './storage';
 import { useGoogleSync, type SyncStatus } from './hooks/useGoogleSync';
 import { DEFAULT_CLIENT_ID, DEFAULT_SHEET_ID, getClientId, getSheetId, setClientIdOverride, setSheetIdOverride, sheetUrl } from './google/config';
@@ -42,6 +42,8 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('전체');
   const [query, setQuery] = useState('');
   const [desc, setDesc] = useState(false);
+  const [payFilter, setPayFilter] = useState<'all' | 'paid' | 'unpaid'>('all');
+  const [pickupFilter, setPickupFilter] = useState<'all' | Pickup | 'unset'>('all');
   const [editing, setEditing] = useState<Order | 'new' | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showExport, setShowExport] = useState(false);
@@ -69,6 +71,14 @@ export default function App() {
       tires: alive.reduce((s, o) => s + (o.qty || 0), 0),
       check: alive.filter((o) => o.status === '확인필요').length,
       unsent: alive.filter((o) => !o.smsSent.접수).length,
+      paid: alive.filter((o) => o.paid).length,
+      unpaid: alive.filter((o) => !o.paid).length,
+      pickup: {
+        택배: alive.filter((o) => o.pickup === '택배').length,
+        보관: alive.filter((o) => o.pickup === '보관').length,
+        '직접 장착': alive.filter((o) => o.pickup === '직접 장착').length,
+        unset: alive.filter((o) => !o.pickup).length,
+      },
     }),
     [alive],
   );
@@ -84,6 +94,8 @@ export default function App() {
     const qd = q.replace(/\D/g, '');
     return alive
       .filter((o) => tab === '전체' || o.status === tab)
+      .filter((o) => payFilter === 'all' || (payFilter === 'paid' ? o.paid : !o.paid))
+      .filter((o) => pickupFilter === 'all' || (pickupFilter === 'unset' ? !o.pickup : o.pickup === pickupFilter))
       .filter((o) => {
         if (!q) return true;
         return (
@@ -94,7 +106,7 @@ export default function App() {
         );
       })
       .sort((a, b) => (desc ? b.seq - a.seq : a.seq - b.seq));
-  }, [alive, tab, query, desc]);
+  }, [alive, tab, query, desc, payFilter, pickupFilter]);
 
   const visibleTires = visible.reduce((s, o) => s + (o.qty || 0), 0);
 
@@ -168,6 +180,23 @@ export default function App() {
           <Stat label="문자 미발송" sub="접수 문자 기준" value={`${stats.unsent}건`} tone={stats.unsent ? 'accent' : undefined} />
         </div>
 
+        <div className="filters" aria-label="입금·수령 방식 필터">
+          <button type="button" className={`chip pay ${payFilter === 'paid' ? 'on' : ''}`} onClick={() => setPayFilter((v) => (v === 'paid' ? 'all' : 'paid'))}>
+            입금완료 {stats.paid}
+          </button>
+          <button type="button" className={`chip unpaid ${payFilter === 'unpaid' ? 'on' : ''}`} onClick={() => setPayFilter((v) => (v === 'unpaid' ? 'all' : 'unpaid'))}>
+            미입금 {stats.unpaid}
+          </button>
+          {PICKUPS.map((p) => (
+            <button key={p} type="button" className={`chip ${pickupFilter === p ? 'on' : ''}`} onClick={() => setPickupFilter((v) => (v === p ? 'all' : p))}>
+              {p} {stats.pickup[p]}
+            </button>
+          ))}
+          <button type="button" className={`chip ${pickupFilter === 'unset' ? 'on' : ''}`} onClick={() => setPickupFilter((v) => (v === 'unset' ? 'all' : 'unset'))}>
+            수령 미지정 {stats.pickup.unset}
+          </button>
+        </div>
+
         <div className="search">
           <Search size={18} />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="이름 · 연락처 · 주소 검색" inputMode="search" />
@@ -202,6 +231,8 @@ export default function App() {
             key={o.id}
             o={o}
             onStatus={(s) => update(o.id, { status: s })}
+            onPaid={() => update(o.id, o.paid ? { paid: false, paidAt: undefined } : { paid: true, paidAt: new Date().toISOString() })}
+            onPickup={(p) => update(o.id, { pickup: p })}
             onTracking={(t) => update(o.id, { tracking: t || undefined })}
             onSms={(k) => onSms(o, k)}
             onUnsend={(k) => {
@@ -297,6 +328,8 @@ function Stat({ label, value, sub, tone, onClick }: { label: string; value: stri
 function OrderCard(props: {
   o: Order;
   onStatus: (s: Status) => void;
+  onPaid: () => void;
+  onPickup: (p: Pickup | undefined) => void;
   onTracking: (t: string) => void;
   onSms: (k: SmsKind) => void;
   onUnsend: (k: SmsKind) => void;
@@ -317,6 +350,11 @@ function OrderCard(props: {
         <span className="qty">타이어 {o.qty || '?'}개</span>
       </div>
 
+      <div className="badge-row">
+        <span className={`badge ${o.paid ? 'paid' : 'unpaid'}`}>{o.paid ? '입금완료' : '미입금'}</span>
+        {o.pickup ? <span className="badge pickup">{o.pickup}</span> : <span className="badge unset">수령 미지정</span>}
+      </div>
+
       <div className="field">
         <a className="phone" href={`tel:${phoneDigits(o.phone)}`}>
           <Phone size={15} /> {formatPhoneDisplay(o.phone)}
@@ -331,7 +369,32 @@ function OrderCard(props: {
           <span>{o.flags.length ? o.flags.join(' · ') : '확인필요'}</span>
         </div>
       )}
-      {(o.notes.length > 0 || o.memo) && <div className="notes">📝 {[...o.notes, o.memo].filter(Boolean).join(' · ')}</div>}
+      {(o.notes.length > 0 || o.memo) && (
+        <div className="notes">
+          <span className="notes-label">메모</span>
+          {[...o.notes, o.memo].filter(Boolean).join(' · ')}
+        </div>
+      )}
+
+      <button type="button" className={`pay-btn ${o.paid ? 'on' : ''}`} onClick={props.onPaid}>
+        입금 확인 · {o.paid ? `입금완료${o.paidAt ? ` ${fmtSent(o.paidAt)}` : ''}` : '미입금'}
+      </button>
+
+      <div className="pickup-block">
+        <span className="pickup-label">수령 방식</span>
+        <div className="seg" role="group" aria-label="수령 방식">
+          {PICKUPS.map((p) => (
+            <button
+              key={p}
+              type="button"
+              className={o.pickup === p ? 'on' : ''}
+              onClick={() => props.onPickup(o.pickup === p ? undefined : p)}
+            >
+              {p}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div className="row2">
         <label className="status-sel">
@@ -434,8 +497,11 @@ function EditModal({ order, nextSeq, onClose, onSave }: { order: Order | null; n
     tracking: order?.tracking ?? '',
     memo: order?.memo ?? '',
     flags: (order?.flags ?? []).join(', '),
+    paid: order?.paid ?? false,
+    paidAt: order?.paidAt,
+    pickup: order?.pickup,
   });
-  const set = (k: keyof typeof f) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+  const set = (k: 'seq' | 'name' | 'qty' | 'phone' | 'address' | 'submittedAt' | 'status' | 'tracking' | 'memo' | 'flags') => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -453,6 +519,9 @@ function EditModal({ order, nextSeq, onClose, onSave }: { order: Order | null; n
         tracking: f.tracking.trim() || undefined,
         memo: f.memo.trim() || undefined,
         flags: f.flags.split(',').map((s) => s.trim()).filter(Boolean),
+        paid: f.paid,
+        paidAt: f.paid ? (f.paidAt || new Date().toISOString()) : undefined,
+        pickup: f.pickup,
       } as Order),
     );
   };
@@ -477,7 +546,32 @@ function EditModal({ order, nextSeq, onClose, onSave }: { order: Order | null; n
         </div>
         <label>응답일시<input value={f.submittedAt} onChange={set('submittedAt')} /></label>
         <label>확인 사항 (쉼표로 구분)<input value={f.flags} onChange={set('flags')} placeholder="예: 주소 불완전" /></label>
-        <label>메모<input value={f.memo} onChange={set('memo')} /></label>
+        <div className="pickup-block">
+          <span className="pickup-label">입금 확인</span>
+          <button
+            type="button"
+            className={`pay-btn ${f.paid ? 'on' : ''}`}
+            onClick={() => setF({ ...f, paid: !f.paid, paidAt: !f.paid ? (f.paidAt || new Date().toISOString()) : undefined })}
+          >
+            {f.paid ? '입금완료' : '미입금'}
+          </button>
+        </div>
+        <div className="pickup-block">
+          <span className="pickup-label">수령 방식</span>
+          <div className="seg" role="group" aria-label="수령 방식">
+            {PICKUPS.map((pk) => (
+              <button
+                key={pk}
+                type="button"
+                className={f.pickup === pk ? 'on' : ''}
+                onClick={() => setF({ ...f, pickup: f.pickup === pk ? undefined : pk })}
+              >
+                {pk}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label>메모<textarea className="memo-input" value={f.memo} onChange={set('memo')} rows={3} placeholder="눈에 잘 보이게 기록해 두세요" /></label>
         <div className="stack">
           <button className="btn primary" type="submit"><Check size={18} /> 저장</button>
           <button className="btn ghost" type="button" onClick={onClose}>취소</button>

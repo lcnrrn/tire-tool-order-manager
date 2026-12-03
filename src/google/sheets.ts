@@ -1,4 +1,4 @@
-import { STATUSES, type Order, type Status } from '../types';
+import { PICKUPS, STATUSES, type Order, type Pickup, type Status } from '../types';
 import { normalizeOrder } from '../storage';
 import { formatPhoneDisplay } from '../sms';
 import { APPLICATIONS_SHEET_NAME, ORDERS_HEADERS, ORDERS_LAST_COL, ORDERS_SHEET_NAME, getSheetId } from './config';
@@ -111,6 +111,9 @@ export function orderToRow(o: Order): string[] {
     Object.keys(o.smsSent).length ? JSON.stringify(o.smsSent) : '',
     String(o.updatedAt || 0),
     o.deletedAt ? String(o.deletedAt) : '',
+    o.paid ? '1' : '',
+    o.paidAt || '',
+    o.pickup || '',
   ];
 }
 
@@ -141,6 +144,9 @@ export function rowToOrder(row: string[]): Order | null {
     smsSent,
     updatedAt: Number(row[15]) || 0,
     deletedAt: Number(row[16]) || undefined,
+    paid: /^(1|true|yes|y|입금완료|입금)$/i.test((row[17] || '').trim()),
+    paidAt: row[18] || undefined,
+    pickup: PICKUPS.includes((row[19] || '') as Pickup) ? (row[19] as Pickup) : undefined,
   });
 }
 
@@ -154,6 +160,39 @@ export function parseOrdersValues(values: string[][]): Order[] {
     out.push(o);
   }
   return out;
+}
+
+/** 1-based column index → A, B, … Z, AA … */
+export function colLetter(n: number): string {
+  let s = '';
+  let x = n;
+  while (x > 0) {
+    const r = (x - 1) % 26;
+    s = String.fromCharCode(65 + r) + s;
+    x = Math.floor((x - 1) / 26);
+  }
+  return s;
+}
+
+/**
+ * 머리글 끝에 없는 칸만 덧붙임. 기존 A~Q 머리글·데이터 행은 건드리지 않음.
+ * 예전 시트(… deletedAt 까지만)에 paid, paidAt, pickup 을 붙일 때 사용.
+ */
+export async function appendMissingOrderHeaders(token: string, headerRow: string[] = []): Promise<void> {
+  const current = headerRow.map((c) => String(c ?? '').trim());
+  // 끝의 빈 칸은 없는 것과 같음
+  while (current.length && !current[current.length - 1]) current.pop();
+  const have = new Set(current);
+  const missing = ORDERS_HEADERS.filter((h) => !have.has(h));
+  if (!missing.length) return;
+  const start = current.length + 1;
+  const range = `${ORDERS_SHEET_NAME}!${colLetter(start)}1:${colLetter(start + missing.length - 1)}1`;
+  const id = sheetIdOrThrow();
+  const res = await sheetsFetch(token, `${id}/values/${encodeURIComponent(range)}?valueInputOption=RAW`, {
+    method: 'PUT',
+    body: JSON.stringify({ values: [[...missing]] }),
+  });
+  if (!res.ok) throw new Error(`머리글 칸 추가 실패: ${await readError(res)}`);
 }
 
 /** 시트 숫자 칸이 앞 0 을 잃은 전화번호(10xxxxxxxx)도 복원 */
